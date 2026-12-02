@@ -27,6 +27,14 @@
 
   <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none;">
   <div id="reader" style="display:none;"></div>
+  <div id="scanExtras" style="display:none;">
+    <p class="scan-hint" id="scanHint">Hold the striped barcode level inside the box, about 10–20 cm away.</p>
+    <form class="code-row" id="codeForm">
+      <input type="text" id="codeInput" inputmode="numeric" pattern="[0-9 ]*" autocomplete="off" placeholder="Or type the barcode number">
+      <button type="submit" class="btn-secondary">Look up</button>
+    </form>
+    <p class="code-error" id="codeError"></p>
+  </div>
   <button class="scan-close" id="closeScan" style="display:none;">Cancel scan</button>
 
   <form class="card" id="itemForm" style="display:none;">

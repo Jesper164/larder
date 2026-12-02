@@ -30,6 +30,14 @@
   .btn-primary { flex: 1; background: var(--fresh); color: #fff; padding: 14px; font-weight: 600; }
   .btn-secondary { flex: 1; background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 14px; font-weight: 500; }
   #reader { width: 100%; min-height: 60px; border-radius: 12px; overflow: hidden; margin-bottom: 16px; border: 1px solid var(--line); }
+  #reader.scanning { position: relative; }
+  #reader.scanning::after { content: ''; position: absolute; left: 12%; right: 12%; top: 50%; height: 2px; background: var(--over); opacity: 0.85; pointer-events: none; }
+  .scan-hint { color: var(--sub); font-size: 13px; text-align: center; margin: -6px 0 12px; }
+  .code-row { display: flex; gap: 8px; margin-bottom: 6px; }
+  .code-row input { flex: 1; min-width: 0; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 15px; }
+  .code-row button { flex: none; padding: 11px 14px; }
+  .code-error { color: var(--over); font-size: 13px; margin: 0 0 10px; min-height: 0; }
+  .code-error:empty { display: none; }
   .scan-close { display: block; width: 100%; margin-bottom: 24px; background: var(--card); border: 1px solid var(--line); padding: 10px; border-radius: 10px; color: var(--sub); }
   .group { margin-bottom: 26px; }
   .group h2 { font-size: 16px; font-weight: 600; margin-bottom: 10px; }

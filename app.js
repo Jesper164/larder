@@ -1,5 +1,5 @@
 // App version = build time (Europe/Stockholm). Update on every release.
-const APP_VERSION = '2026-12-02 09:37';
+const APP_VERSION = '2026-12-02 09:44';
 document.getElementById('appVersion').textContent = 'Version ' + APP_VERSION;
 
 let db = null, itemsCol = null, productsCol = null, eatenCol = null;
@@ -191,6 +191,38 @@ function makeScanner() {
 
 let scanHandled = false;
 
+// Food barcodes (EAN-13, EAN-8, UPC-A, GTIN-14) end in a check digit; use it to reject misreads.
+function validGtin(code) {
+  if (!/^\d+$/.test(code) || ![8, 12, 13, 14].includes(code.length)) return false;
+  const d = code.split('').map(Number), check = d.pop();
+  const sum = d.reverse().reduce((s, n, i) => s + n * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === check;
+}
+function acceptScan(text) {
+  const t = String(text || '').trim();
+  return /^\d+$/.test(t) ? validGtin(t) : t.length >= 4; // non-numeric = Code 128, accept as-is
+}
+
+function showScanExtras(show) {
+  document.getElementById('scanExtras').style.display = show ? 'block' : 'none';
+  document.getElementById('codeError').textContent = '';
+  if (!show) document.getElementById('codeInput').value = '';
+}
+
+document.getElementById('codeForm').onsubmit = (e) => {
+  e.preventDefault();
+  const digits = document.getElementById('codeInput').value.replace(/\D/g, '');
+  const err = document.getElementById('codeError');
+  if (!digits) { err.textContent = 'Type the numbers printed under the barcode.'; return; }
+  if (!validGtin(digits)) {
+    err.textContent = [8, 12, 13, 14].includes(digits.length)
+      ? 'That number doesn\'t check out — look for a typo.'
+      : 'Food barcodes usually have 13 digits (sometimes 8 or 12).';
+    return;
+  }
+  onScan(digits);
+};
+
 document.getElementById('scanBtn').onclick = async () => {
   const reader = document.getElementById('reader');
   await safeStop();
@@ -198,6 +230,8 @@ document.getElementById('scanBtn').onclick = async () => {
   reader.style.display = 'block'; // not flex: the video must get the full width
   reader.innerHTML = '';
   document.getElementById('closeScan').style.display = 'block';
+  showScanExtras(true);
+  document.getElementById('scanHint').style.display = '';
 
   if (typeof Html5Qrcode === 'undefined') {
     showScanError('Camera scanner failed to load (no connection to the script host). You can still add items manually below.');
@@ -217,9 +251,13 @@ document.getElementById('scanBtn').onclick = async () => {
         },
         videoConstraints: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
       },
-      (text) => { if (scanHandled) return; scanHandled = true; onScan(text); },
+      (text) => {
+        if (scanHandled || !acceptScan(text)) return; // ignore misreads, keep scanning
+        scanHandled = true; onScan(String(text).trim());
+      },
       () => {}
     );
+    reader.classList.add('scanning');
   } catch (e) {
     const name = e && (e.name || '');
     const text = String(e && (e.message || e) || '');
@@ -243,6 +281,10 @@ function resetReaderStyle() {
 async function showScanError(msg) {
   await safeStop();
   const reader = document.getElementById('reader');
+  reader.classList.remove('scanning');
+  document.getElementById('closeScan').style.display = 'block';
+  showScanExtras(true);
+  document.getElementById('scanHint').style.display = 'none';
   reader.style.display = 'flex';
   reader.style.alignItems = 'center';
   reader.style.justifyContent = 'center';
@@ -261,7 +303,8 @@ document.getElementById('photoInput').onchange = async (e) => {
   if (!file) return;
   try {
     await safeStop();
-    const text = await makeScanner().scanFile(file, false);
+    const text = String(await makeScanner().scanFile(file, false)).trim();
+    if (!acceptScan(text)) throw new Error('Unreadable barcode: ' + text);
     onScan(text);
   } catch (err) {
     console.error('Photo scan failed', err);
@@ -284,9 +327,11 @@ async function stopScan() {
   await safeStop();
   const reader = document.getElementById('reader');
   resetReaderStyle();
+  reader.classList.remove('scanning');
   reader.style.display = 'none';
   reader.innerHTML = '';
   document.getElementById('closeScan').style.display = 'none';
+  showScanExtras(false);
 }
 
 async function onScan(text) {
