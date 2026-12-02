@@ -1,6 +1,6 @@
 // Offline shell. App files are network-first (so new deploys show up straight away)
-// with the cache as offline fallback; the scanner library and fonts are cache-first.
-const CACHE = 'larder-v4';
+// with the cache as offline fallback; the barcode/text readers (version-pinned CDN URLs) and fonts are cache-first.
+const CACHE = 'larder-v5';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'datescan.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -12,7 +12,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.hostname.endsWith('openfoodfacts.org')) return; // never cache product lookups
-  const cacheable = url.origin === location.origin || url.hostname === 'cdnjs.cloudflare.com' || url.hostname.startsWith('fonts.');
+  const cacheable = url.origin === location.origin || url.hostname === 'cdnjs.cloudflare.com' || url.hostname.endsWith('jsdelivr.net') || url.hostname.startsWith('fonts.');
   const fromNetwork = () => fetch(e.request).then(res => {
     if (res.ok && cacheable) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return res;

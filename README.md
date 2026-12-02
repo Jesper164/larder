@@ -3,7 +3,8 @@
 Scan groceries, add a best-before date, and see what to eat first. Installable web app (PWA), no build step.
 
 ## Features
-- Barcode scan with the phone camera (focus/zoom/light controls), photo-of-barcode fallback, typed barcode number, manual entry
+- Barcode scan with the phone camera (focus/zoom/light controls, lens switch), photo-of-barcode fallback, typed barcode number, manual entry
+- Barcode reading: the browser's own `BarcodeDetector` (Chrome on Android), plus ZXing-C++ in WebAssembly ([barcode-detector](https://github.com/Sec-ant/barcode-detector), ~1 MB, loaded from jsDelivr on first scan) when there is no native reader or it finds nothing; html5-qrcode is only a last fallback
 - Best-before date scan: reads the printed date with OCR (browser TextDetector, else Tesseract.js loaded on first use)
 - Product name lookup from Open Food Facts, remembered per barcode
 - Eat now / Eat soon / Fresh grouping, locations (fridge/freezer/pantry), quantity, search, edit
@@ -30,6 +31,7 @@ Open the URL on the phone, allow camera, then "Add to Home Screen".
 ## Known limits
 - No sync between devices yet (data lives in each browser).
 - Barcodes don't contain dates. The date scan reads printed text; dot-matrix/inkjet prints, curved or shiny packs read poorly, so always check the result.
+- The first barcode scan on a phone without a native reader (e.g. iPhone) needs a connection to download the reader; after that it's cached.
 - Date scan needs a connection the first time (Tesseract.js + language data, a few MB, from jsDelivr).
 - Open Food Facts coverage varies; unknown products fall back to manual naming.
 - Before sharing publicly, read the Open Food Facts API terms and submit their usage form. Keep the credit line.

@@ -32,6 +32,7 @@
       <div class="cam-buttons">
         <button type="button" class="btn-secondary" id="focusBtn" hidden>Refocus</button>
         <button type="button" class="btn-secondary" id="torchBtn" hidden aria-pressed="false">Light</button>
+        <button type="button" class="btn-secondary" id="switchCamBtn" hidden>Switch camera</button>
       </div>
       <label class="cam-slider" id="zoomRow" hidden>Zoom <span id="zoomVal"></span>
         <input type="range" id="zoomSlider">
@@ -41,6 +42,7 @@
       </label>
     </div>
     <p class="scan-hint" id="scanHint">Hold the striped barcode level inside the box, about 10–20 cm away.</p>
+    <p class="scan-alt"><button type="button" class="link-btn" id="photoBtn">Take a photo of the barcode instead</button></p>
     <form class="code-row" id="codeForm">
       <input type="text" id="codeInput" inputmode="numeric" pattern="[0-9 ]*" autocomplete="off" placeholder="Or type the barcode number">
       <button type="submit" class="btn-secondary">Look up</button>
