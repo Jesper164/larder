@@ -174,43 +174,70 @@ window.editItem = function(id) {
 document.getElementById('manualBtn').onclick = () => openForm(null);
 document.getElementById('cancelForm').onclick = () => closeForm();
 
+// Formats and the native BarcodeDetector switch belong in the constructor config;
+// html5-qrcode ignores them if passed to start().
+function makeScanner() {
+  const F = Html5QrcodeSupportedFormats;
+  return new Html5Qrcode('reader', {
+    formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128],
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+    verbose: false
+  });
+}
+
+let scanHandled = false;
+
 document.getElementById('scanBtn').onclick = async () => {
   const reader = document.getElementById('reader');
-  reader.style.display = 'flex';
-  reader.style.flexDirection = '';
-  reader.style.alignItems = 'center';
-  reader.style.justifyContent = 'center';
-  reader.innerHTML = '<span style="color:var(--sub);font-size:14px;">Starting camera…</span>';
+  await safeStop();
+  resetReaderStyle();
+  reader.style.display = 'block'; // not flex: the video must get the full width
+  reader.innerHTML = '';
   document.getElementById('closeScan').style.display = 'block';
 
   if (typeof Html5Qrcode === 'undefined') {
     showScanError('Camera scanner failed to load (no connection to the script host). You can still add items manually below.');
     return;
   }
+  scanHandled = false;
   try {
-    reader.innerHTML = '';
-    scanner = new Html5Qrcode("reader");
+    scanner = makeScanner();
     await scanner.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: 220, formatsToSupport: [
-          Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8,
-          Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
-          Html5QrcodeSupportedFormats.CODE_128 ] },
-      onScan,
+      { facingMode: 'environment' },
+      {
+        fps: 15,
+        // Grocery barcodes are wide and short, so use a wide scan box, not a square.
+        qrbox: (w, h) => {
+          const width = Math.floor(Math.min(w * 0.9, 360));
+          return { width, height: Math.floor(Math.min(h * 0.6, width * 0.5)) };
+        },
+        videoConstraints: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+      },
+      (text) => { if (scanHandled) return; scanHandled = true; onScan(text); },
       () => {}
     );
   } catch (e) {
-    const msg = (e && (e.name === 'NotAllowedError'))
+    const name = e && (e.name || '');
+    const text = String(e && (e.message || e) || '');
+    const msg = (name === 'NotAllowedError' || /permission|notallowed/i.test(text))
       ? 'Camera permission was denied. Check your browser\'s site settings and allow camera access, then try again.'
-      : (e && e.name === 'NotFoundError')
+      : (name === 'NotFoundError' || /notfound|no camera|requested device not found/i.test(text))
       ? 'No camera was found on this device.'
-      : 'Couldn\'t start the camera. You can add the item manually below instead.';
+      : !window.isSecureContext
+      ? 'The camera needs a secure (https://) page. Open the app from its https address instead.'
+      : 'Couldn\'t start the camera. You can take a photo of the barcode or add the item manually instead.';
+    console.error('Scanner start failed', e);
     showScanError(msg);
   }
 };
 
-function showScanError(msg) {
-  safeStop();
+function resetReaderStyle() {
+  const r = document.getElementById('reader').style;
+  r.display = r.alignItems = r.justifyContent = r.minHeight = r.padding = r.textAlign = r.flexDirection = r.gap = '';
+}
+
+async function showScanError(msg) {
+  await safeStop();
   const reader = document.getElementById('reader');
   reader.style.display = 'flex';
   reader.style.alignItems = 'center';
@@ -229,39 +256,37 @@ document.getElementById('photoInput').onchange = async (e) => {
   e.target.value = '';
   if (!file) return;
   try {
-    const reader = document.getElementById('reader');
-    const tmp = new Html5Qrcode("reader");
-    const text = await tmp.scanFile(file, false);
-    stopScan();
+    await safeStop();
+    const text = await makeScanner().scanFile(file, false);
     onScan(text);
   } catch (err) {
+    console.error('Photo scan failed', err);
     showScanError('No barcode found in that photo. Try again closer, sharp and well lit — or add the item manually.');
   }
 };
 
 document.getElementById('closeScan').onclick = stopScan;
 
-function safeStop() {
+// Wait for the camera to actually stop before touching the reader's DOM,
+// otherwise html5-qrcode can throw and leave the camera running.
+async function safeStop() {
   const s = scanner; scanner = null;
   if (!s) return;
-  try { const p = s.stop(); if (p && p.catch) p.catch(()=>{}); } catch (e) {}
+  try { await s.stop(); } catch (e) {}
+  try { s.clear(); } catch (e) {}
 }
 
-function stopScan() {
-  safeStop();
+async function stopScan() {
+  await safeStop();
   const reader = document.getElementById('reader');
+  resetReaderStyle();
   reader.style.display = 'none';
-  reader.style.minHeight = '';
-  reader.style.padding = '';
-  reader.style.textAlign = '';
-  reader.style.flexDirection = '';
-  reader.style.gap = '';
   reader.innerHTML = '';
   document.getElementById('closeScan').style.display = 'none';
 }
 
 async function onScan(text) {
-  stopScan();
+  await stopScan();
   pendingBarcode = text;
   let knownName = '';
   try {
