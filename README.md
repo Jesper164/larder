@@ -1,0 +1,38 @@
+# Larder
+
+Scan groceries, add a best-before date, and see what to eat first. Installable web app (PWA), no build step.
+
+## Features
+- Barcode scan with the phone camera, photo-of-barcode fallback, manual entry
+- Product name lookup from Open Food Facts, remembered per barcode
+- Eat now / Eat soon / Fresh grouping, locations (fridge/freezer/pantry), quantity, search, edit
+- "Recently eaten" with Buy again
+- Works offline after first load; data is stored on the device (localStorage)
+
+## Files
+- `index.html` – markup
+- `styles.css` – styling (light/dark)
+- `app.js` – app logic, local storage layer (`makeLocalDb`), Open Food Facts lookup (`lookupProduct`)
+- `sw.js` – offline cache; `manifest.webmanifest` + `icons/` – installability
+
+## Run locally
+    python3 -m http.server 8000
+Open http://localhost:8000 on the same computer. The camera only works on `localhost` or HTTPS, so to test on a phone deploy it (below).
+
+## Test on your phone
+Deploy the folder to any static HTTPS host:
+- Netlify Drop: drag this folder onto https://app.netlify.com/drop
+- GitHub Pages or Cloudflare Pages: push the folder and enable Pages
+Open the URL on the phone, allow camera, then "Add to Home Screen".
+
+## Known limits
+- No sync between devices yet (data lives in each browser).
+- Barcodes don't contain dates, so best-before is always entered by hand.
+- Open Food Facts coverage varies; unknown products fall back to manual naming.
+- Before sharing publicly, read the Open Food Facts API terms and submit their usage form. Keep the credit line.
+
+## Roadmap
+1. Sync + households: replace `makeLocalDb()` with Supabase or Firebase (same collection/doc calls: `items`, `products`, `eaten`), add sign-in and invite links.
+2. Expiry reminders (push notifications).
+3. OCR to read the printed best-before date.
+4. Export/backup.

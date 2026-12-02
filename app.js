@@ -1,0 +1,314 @@
+let db = null, itemsCol = null, productsCol = null, eatenCol = null;
+let pendingBarcode = null;
+let editingId = null;
+let activeCat = 'all';
+let searchTerm = '';
+
+document.getElementById('searchInput').oninput = (e) => { searchTerm = e.target.value.trim().toLowerCase(); render(); };
+
+document.getElementById('filters').onclick = (e) => {
+  const btn = e.target.closest('button[data-cat]');
+  if (!btn) return;
+  activeCat = btn.dataset.cat;
+  document.querySelectorAll('#filters button').forEach(b => b.classList.toggle('active', b === btn));
+  render();
+};
+let scanner = null;
+let allItems = [];
+let recentlyEaten = [];
+
+
+function makeLocalDb() {
+  const load = n => { try { return JSON.parse(localStorage.getItem('larder:' + n) || '{}'); } catch (e) { return {}; } };
+  const save = (n, o) => { try { localStorage.setItem('larder:' + n, JSON.stringify(o)); } catch (e) {} };
+  const listeners = {};
+  const notify = n => (listeners[n] || []).forEach(f => f());
+  return { collection(n) {
+    const mkQuery = (field, dir, lim) => ({
+      orderBy: (f, d) => mkQuery(f, d || 'asc', lim),
+      limit: l => mkQuery(field, dir, l),
+      onSnapshot(cb) {
+        const run = () => {
+          let docs = Object.entries(load(n)).map(([id, v]) => ({ id, exists: true, data: () => v }));
+          if (field) docs.sort((a, b) => { const x = a.data()[field], y = b.data()[field]; return (x > y ? 1 : x < y ? -1 : 0) * (dir === 'desc' ? -1 : 1); });
+          if (lim) docs = docs.slice(0, lim);
+          cb({ docs });
+        };
+        (listeners[n] = listeners[n] || []).push(run); run(); return () => {};
+      }
+    });
+    return Object.assign(mkQuery(null, 'asc', null), {
+      add: async data => { const o = load(n); const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); o[id] = data; save(n, o); notify(n); return { id }; },
+      doc: id => ({
+        get: async () => { const v = load(n)[id]; return { exists: !!v, data: () => v }; },
+        set: async d => { const o = load(n); o[id] = d; save(n, o); notify(n); },
+        update: async d => { const o = load(n); o[id] = { ...(o[id] || {}), ...d }; save(n, o); notify(n); },
+        delete: async () => { const o = load(n); delete o[id]; save(n, o); notify(n); }
+      })
+    });
+  } };
+}
+
+async function lookupProduct(barcode) {
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(barcode) + '.json?fields=product_name,brands', { signal: ctl.signal });
+    clearTimeout(t);
+    const j = await r.json();
+    if (j && j.status === 1 && j.product && j.product.product_name) {
+      return j.product.brands ? j.product.product_name + ' (' + j.product.brands.split(',')[0] + ')' : j.product.product_name;
+    }
+  } catch (e) {}
+  return '';
+}
+
+async function init() {
+  db = makeLocalDb();
+  if (!db) { document.getElementById('lists').innerHTML = '<p class="empty">Sync isn\'t available in this view.</p>'; return; }
+  itemsCol = db.collection('items');
+  productsCol = db.collection('products');
+  eatenCol = db.collection('eaten');
+  itemsCol.orderBy('bestBefore', 'asc').onSnapshot(
+    snap => { allItems = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
+    err => { console.error(err); }
+  );
+  eatenCol.orderBy('eatenAt', 'desc').limit(8).onSnapshot(
+    snap => { recentlyEaten = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
+    err => { console.error(err); }
+  );
+}
+
+function daysUntil(dateStr) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const d = new Date(dateStr + 'T00:00:00');
+  return Math.round((d - today) / 86400000);
+}
+
+function render() {
+  const overdueCount = allItems.filter(it => daysUntil(it.bestBefore) < 0).length;
+  const badge = document.getElementById('badge');
+  if (overdueCount > 0) { badge.style.display = 'inline-block'; badge.textContent = overdueCount; }
+  else badge.style.display = 'none';
+
+  const groups = { over: [], soon: [], fresh: [] };
+  let visible = activeCat === 'all' ? allItems : allItems.filter(it => (it.category || 'fridge') === activeCat);
+  if (searchTerm) visible = visible.filter(it => it.name.toLowerCase().includes(searchTerm));
+  for (const it of visible) {
+    const days = daysUntil(it.bestBefore);
+    if (days < 0) groups.over.push(it);
+    else if (days <= 3) groups.soon.push(it);
+    else groups.fresh.push(it);
+  }
+  const el = document.getElementById('lists');
+  if (visible.length === 0) {
+    el.innerHTML = allItems.length === 0
+      ? '<p class="empty">Nothing in your Larder yet — scan or add your first item.</p>'
+      : searchTerm ? '<p class="empty">No matches for that search.</p>'
+      : '<p class="empty">Nothing there right now.</p>';
+  } else {
+    const sections = [
+      ['over', 'Eat now', groups.over],
+      ['soon', 'Eat soon', groups.soon],
+      ['fresh', 'Fresh', groups.fresh],
+    ];
+    el.innerHTML = sections.filter(([,,list]) => list.length).map(([cls, label, list]) => `
+      <div class="group ${cls}">
+        <h2>${label}</h2>
+        ${list.map(it => {
+          const days = daysUntil(it.bestBefore);
+          const dateLabel = days < 0 ? `${-days} day${-days===1?'':'s'} overdue` : days === 0 ? 'Today' : `${days} day${days===1?'':'s'} left`;
+          const qty = it.quantity && it.quantity > 1 ? ` ×${it.quantity}` : '';
+          return `<div class="item">
+            <div style="cursor:pointer" onclick="editItem('${it.id}')"><div class="item-name">${escapeHtml(it.name)}${qty}</div><div class="item-date">${dateLabel}</div></div>
+            <button onclick="markEaten('${it.id}', event)">Eaten</button>
+          </div>`;
+        }).join('')}
+      </div>
+    `).join('');
+  }
+
+  const eatenEl = document.getElementById('eaten');
+  eatenEl.innerHTML = recentlyEaten.length === 0 ? '' : `
+    <div class="eaten-section">
+      <h2>Recently eaten</h2>
+      ${recentlyEaten.map(it => `
+        <div class="eaten-row">
+          <span class="item-name">${escapeHtml(it.name)}</span>
+          <button onclick="restock('${it.id}')">Buy again</button>
+        </div>
+      `).join('')}
+    </div>`;
+}
+
+function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+window.markEaten = function(id, ev) {
+  if (ev) ev.stopPropagation();
+  const it = allItems.find(x => x.id === id);
+  if (it) eatenCol.add({ name: it.name, barcode: it.barcode || null, category: it.category || 'fridge', eatenAt: new Date().toISOString() });
+  itemsCol.doc(id).delete();
+};
+
+window.restock = function(id) {
+  const it = recentlyEaten.find(x => x.id === id);
+  if (!it) return;
+  openForm(it.barcode || null, it.name);
+  document.getElementById('fCat').value = it.category || 'fridge';
+};
+
+window.editItem = function(id) {
+  const it = allItems.find(x => x.id === id);
+  if (!it) return;
+  editingId = id;
+  pendingBarcode = it.barcode || null;
+  document.getElementById('formBarcode').innerHTML = it.barcode ? `<span class="barcode-tag">Barcode ${it.barcode}</span>` : '';
+  document.getElementById('fName').value = it.name;
+  document.getElementById('fDate').value = it.bestBefore;
+  document.getElementById('fQty').value = it.quantity || 1;
+  document.getElementById('fCat').value = it.category || 'fridge';
+  document.getElementById('formSubmit').textContent = 'Save changes';
+  document.getElementById('itemForm').style.display = 'block';
+  document.getElementById('fName').focus();
+};
+
+document.getElementById('manualBtn').onclick = () => openForm(null);
+document.getElementById('cancelForm').onclick = () => closeForm();
+
+document.getElementById('scanBtn').onclick = async () => {
+  const reader = document.getElementById('reader');
+  reader.style.display = 'flex';
+  reader.style.flexDirection = '';
+  reader.style.alignItems = 'center';
+  reader.style.justifyContent = 'center';
+  reader.innerHTML = '<span style="color:var(--sub);font-size:14px;">Starting camera…</span>';
+  document.getElementById('closeScan').style.display = 'block';
+
+  if (typeof Html5Qrcode === 'undefined') {
+    showScanError('Camera scanner failed to load (no connection to the script host). You can still add items manually below.');
+    return;
+  }
+  try {
+    reader.innerHTML = '';
+    scanner = new Html5Qrcode("reader");
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: 220, formatsToSupport: [
+          Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.CODE_128 ] },
+      onScan,
+      () => {}
+    );
+  } catch (e) {
+    const msg = (e && (e.name === 'NotAllowedError'))
+      ? 'Camera permission was denied. Check your browser\'s site settings and allow camera access, then try again.'
+      : (e && e.name === 'NotFoundError')
+      ? 'No camera was found on this device.'
+      : 'Couldn\'t start the camera. You can add the item manually below instead.';
+    showScanError(msg);
+  }
+};
+
+function showScanError(msg) {
+  safeStop();
+  const reader = document.getElementById('reader');
+  reader.style.display = 'flex';
+  reader.style.alignItems = 'center';
+  reader.style.justifyContent = 'center';
+  reader.style.minHeight = '80px';
+  reader.style.padding = '16px';
+  reader.style.textAlign = 'center';
+  reader.style.flexDirection = 'column';
+  reader.style.gap = '12px';
+  reader.innerHTML = `<span style="color:var(--sub);font-size:14px;">${msg}</span>
+    <button class="btn-primary" style="flex:none;padding:10px 16px;" onclick="document.getElementById('photoInput').click()">Take a photo of the barcode</button>`;
+}
+
+document.getElementById('photoInput').onchange = async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const reader = document.getElementById('reader');
+    const tmp = new Html5Qrcode("reader");
+    const text = await tmp.scanFile(file, false);
+    stopScan();
+    onScan(text);
+  } catch (err) {
+    showScanError('No barcode found in that photo. Try again closer, sharp and well lit — or add the item manually.');
+  }
+};
+
+document.getElementById('closeScan').onclick = stopScan;
+
+function safeStop() {
+  const s = scanner; scanner = null;
+  if (!s) return;
+  try { const p = s.stop(); if (p && p.catch) p.catch(()=>{}); } catch (e) {}
+}
+
+function stopScan() {
+  safeStop();
+  const reader = document.getElementById('reader');
+  reader.style.display = 'none';
+  reader.style.minHeight = '';
+  reader.style.padding = '';
+  reader.style.textAlign = '';
+  reader.style.flexDirection = '';
+  reader.style.gap = '';
+  reader.innerHTML = '';
+  document.getElementById('closeScan').style.display = 'none';
+}
+
+async function onScan(text) {
+  stopScan();
+  pendingBarcode = text;
+  let knownName = '';
+  try {
+    const doc = await productsCol.doc(text).get();
+    if (doc.exists) knownName = doc.data().name || '';
+  } catch (e) {}
+  if (!knownName) knownName = await lookupProduct(text);
+  openForm(text, knownName);
+}
+
+function openForm(barcode, name) {
+  editingId = null;
+  pendingBarcode = barcode;
+  document.getElementById('formBarcode').innerHTML = barcode ? `<span class="barcode-tag">Barcode ${barcode}</span>` : '';
+  document.getElementById('fName').value = name || '';
+  document.getElementById('fDate').value = '';
+  document.getElementById('fQty').value = 1;
+  document.getElementById('fCat').value = 'fridge';
+  document.getElementById('formSubmit').textContent = 'Add to Larder';
+  document.getElementById('itemForm').style.display = 'block';
+  document.getElementById('fName').focus();
+}
+
+function closeForm() {
+  document.getElementById('itemForm').style.display = 'none';
+  pendingBarcode = null;
+  editingId = null;
+}
+
+document.getElementById('itemForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const name = document.getElementById('fName').value.trim();
+  const bestBefore = document.getElementById('fDate').value;
+  const quantity = Math.max(1, parseInt(document.getElementById('fQty').value) || 1);
+  const category = document.getElementById('fCat').value;
+  if (!name || !bestBefore) return;
+  if (editingId) {
+    await itemsCol.doc(editingId).update({ name, bestBefore, quantity, category });
+  } else {
+    await itemsCol.add({ name, bestBefore, quantity, category, barcode: pendingBarcode || null, addedAt: new Date().toISOString() });
+  }
+  if (pendingBarcode) productsCol.doc(pendingBarcode).set({ name });
+  closeForm();
+};
+
+init();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

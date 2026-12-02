@@ -1,0 +1,59 @@
+  :root {
+    --bg: #FAF8F3; --ink: #2B2A28; --sub: #746E60; --line: #E4DFD3;
+    --card: #FFFFFF; --fresh: #3D5A3D; --fresh-bg: #E7EDE3;
+    --soon: #B26A1F; --soon-bg: #F5E6CF; --over: #A6402C; --over-bg: #F3DFD8;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1C1B18; --ink: #F1EEE6; --sub: #A79F8D; --line: #3A382F;
+      --card: #26251F; --fresh-bg: #223424; --soon-bg: #3A2C14; --over-bg: #3A2019;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1C1B18; --ink: #F1EEE6; --sub: #A79F8D; --line: #3A382F;
+    --card: #26251F; --fresh-bg: #223424; --soon-bg: #3A2C14; --over-bg: #3A2019;
+  }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Inter', sans-serif; }
+  h1, h2 { font-family: 'Spectral', serif; margin: 0; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 24px 20px 100px; }
+  header { position: sticky; top: env(safe-area-inset-top, 0px); background: var(--bg); padding: 8px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  header h1 { font-size: 28px; font-weight: 600; }
+  .badge { display: inline-block; background: var(--over); color: #fff; font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 20px; vertical-align: middle; margin-left: 6px; }
+  #searchInput { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 15px; margin-bottom: 14px; }
+  header p { color: var(--sub); font-size: 14px; margin: 4px 0 0; }
+  .actions { display: flex; gap: 10px; margin-bottom: 24px; }
+  button { font-family: 'Inter', sans-serif; cursor: pointer; border: none; border-radius: 10px; font-size: 15px; }
+  .btn-primary { flex: 1; background: var(--fresh); color: #fff; padding: 14px; font-weight: 600; }
+  .btn-secondary { flex: 1; background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 14px; font-weight: 500; }
+  #reader { width: 100%; min-height: 60px; border-radius: 12px; overflow: hidden; margin-bottom: 16px; border: 1px solid var(--line); }
+  .scan-close { display: block; width: 100%; margin-bottom: 24px; background: var(--card); border: 1px solid var(--line); padding: 10px; border-radius: 10px; color: var(--sub); }
+  .group { margin-bottom: 26px; }
+  .group h2 { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+  .over h2 { color: var(--over); } .soon h2 { color: var(--soon); } .fresh h2 { color: var(--fresh); }
+  .item { display: flex; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }
+  .over .item { background: var(--over-bg); border-color: transparent; }
+  .soon .item { background: var(--soon-bg); border-color: transparent; }
+  .fresh .item { background: var(--fresh-bg); border-color: transparent; }
+  .item-name { font-weight: 500; font-size: 15px; }
+  .item-date { color: var(--sub); font-size: 13px; margin-top: 2px; }
+  .item button { background: none; color: var(--sub); font-size: 13px; padding: 6px 8px; text-decoration: underline; }
+  .empty { color: var(--sub); font-size: 14px; padding: 20px 0; text-align: center; }
+  form.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 24px; }
+  form.card label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 4px; }
+  form.card input, form.card select { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 15px; }
+  .filters { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  .filters button { padding: 7px 13px; border: 1px solid var(--line); background: var(--card); color: var(--sub); font-size: 13px; font-weight: 500; }
+  .filters button.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  form.card .row { display: flex; gap: 10px; margin-top: 16px; }
+  form.card .row button { flex: 1; padding: 12px; }
+  .barcode-tag { display: inline-block; font-size: 12px; color: var(--sub); margin-top: 8px; }
+  .eaten-section h2 { font-size: 15px; font-weight: 600; color: var(--sub); margin-bottom: 10px; }
+  .eaten-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .eaten-row .item-name { font-size: 14px; color: var(--sub); }
+  .eaten-row button { background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: 13px; padding: 6px 10px; text-decoration: none; }
+  .credit { color: var(--sub); font-size: 12px; text-align: center; margin-top: 28px; }
+  .credit a { color: var(--sub); }
