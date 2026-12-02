@@ -1,5 +1,5 @@
 // App version = build time (Europe/Stockholm). Update on every release.
-const APP_VERSION = '2026-12-02 10:02';
+const APP_VERSION = '2026-12-02 10:21';
 document.getElementById('appVersion').textContent = 'Version ' + APP_VERSION;
 
 let db = null, itemsCol = null, productsCol = null, eatenCol = null;
@@ -183,7 +183,9 @@ document.getElementById('cancelForm').onclick = () => closeForm();
 function makeScanner() {
   const F = Html5QrcodeSupportedFormats;
   return new Html5Qrcode('reader', {
-    formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128],
+    // Food packaging uses EAN-13 (sometimes EAN-8 / UPC-A). UPC-E and Code 128 were
+    // dropped: they are rare on groceries and often "found" inside part of an EAN-13.
+    formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A],
     experimentalFeatures: { useBarCodeDetectorIfSupported: true },
     verbose: false
   });
@@ -199,8 +201,22 @@ function validGtin(code) {
   return (10 - (sum % 10)) % 10 === check;
 }
 function acceptScan(text) {
-  const t = String(text || '').trim();
-  return /^\d+$/.test(t) ? validGtin(t) : t.length >= 4; // non-numeric = Code 128, accept as-is
+  return validGtin(String(text || '').trim());
+}
+
+// A blurry frame can decode to a wrong number that still passes the check digit.
+// So only accept a number once the camera has read it the same way several times
+// within a short window, and prefer a full 13-digit read over a shorter one.
+const CONFIRM_READS = 3, CONFIRM_WINDOW_MS = 2500;
+let recentReads = [];
+function confirmRead(code) {
+  const now = Date.now();
+  recentReads = recentReads.filter(r => now - r.at < CONFIRM_WINDOW_MS);
+  recentReads.push({ code, at: now });
+  const longest = Math.max(...recentReads.map(r => r.code.length));
+  if (code.length < longest) return null; // e.g. an 8-digit fragment of a 13-digit barcode
+  const hits = recentReads.filter(r => r.code === code).length;
+  return hits >= CONFIRM_READS ? code : hits;
 }
 
 function showScanExtras(show) {
@@ -238,6 +254,7 @@ document.getElementById('scanBtn').onclick = async () => {
     return;
   }
   scanHandled = false;
+  recentReads = [];
   try {
     scanner = makeScanner();
     await scanner.start(
@@ -252,8 +269,16 @@ document.getElementById('scanBtn').onclick = async () => {
         videoConstraints: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
       },
       (text) => {
-        if (scanHandled || !acceptScan(text)) return; // ignore misreads, keep scanning
-        scanHandled = true; onScan(String(text).trim());
+        const code = String(text || '').trim();
+        if (scanHandled || !acceptScan(code)) return; // ignore misreads, keep scanning
+        const r = confirmRead(code);
+        if (r === code) {
+          scanHandled = true;
+          if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+          onScan(code);
+        } else if (r) {
+          $('scanHint').textContent = 'Reading… hold still';
+        }
       },
       () => {}
     );
@@ -459,7 +484,11 @@ async function onScan(text) {
 function openForm(barcode, name) {
   editingId = null;
   pendingBarcode = barcode;
-  document.getElementById('formBarcode').innerHTML = barcode ? `<span class="barcode-tag">Barcode ${barcode}</span>` : '';
+  document.getElementById('formBarcode').innerHTML = barcode
+    ? `<span class="barcode-tag">Barcode <strong>${escapeHtml(barcode)}</strong> — not the number on the pack? <button type="button" class="link-btn" id="rescanBtn">Rescan</button></span>`
+    : '';
+  const rescan = document.getElementById('rescanBtn');
+  if (rescan) rescan.onclick = () => { closeForm(); document.getElementById('scanBtn').click(); };
   document.getElementById('fName').value = name || '';
   document.getElementById('fDate').value = '';
   document.getElementById('fQty').value = 1;
