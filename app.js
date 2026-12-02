@@ -1,5 +1,5 @@
 // App version = build time (Europe/Stockholm). Update on every release.
-const APP_VERSION = '2026-12-02 13:22';
+const APP_VERSION = '2026-12-02 16:13';
 document.getElementById('appVersion').textContent = 'Version ' + APP_VERSION;
 
 let db = null, itemsCol = null, productsCol = null, eatenCol = null;

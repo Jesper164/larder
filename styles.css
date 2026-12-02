@@ -97,3 +97,8 @@
   .date-choices { display: flex; flex-wrap: wrap; gap: 8px; }
   .date-choices:empty { display: none; }
   .date-chip { background: var(--card); border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; font-size: 14px; font-weight: 500; }
+  .ocr-debug { border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 4px; background: var(--card); }
+  .ocr-label { font-size: 11px; font-weight: 600; color: var(--sub); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 8px; }
+  .ocr-label:first-child { margin-top: 0; }
+  .ocr-label.sub { text-transform: none; letter-spacing: 0; font-weight: 500; margin-top: 4px; }
+  .ocr-debug pre { margin: 3px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; color: var(--ink); white-space: pre-wrap; word-break: break-word; max-height: 9em; overflow-y: auto; }

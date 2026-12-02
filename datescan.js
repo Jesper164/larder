@@ -131,10 +131,36 @@
   function setHint(t, isError) { const h = $('dateHint'); h.textContent = t; h.classList.toggle('error', !!isError); }
   function setNote(t) { $('dateNote').textContent = t || ''; }
 
+  // Show what the text reader saw in each attempt, and the cleaned-up text the
+  // date finder worked on, so you can tell a reading problem from a parsing problem.
+  const PASS_LABEL = { grey: 'Attempt 1 – photo as is', bw: 'Attempt 2 – black & white', 'bw-inv': 'Attempt 3 – inverted' };
+  function setDebug(passes) {
+    const box = $('dateDebug');
+    box.textContent = '';
+    box.hidden = !passes.length;
+    for (const p of passes) {
+      const raw = String(p.text || '').trim();
+      const h = document.createElement('div');
+      h.className = 'ocr-label'; h.textContent = PASS_LABEL[p.mode] || p.mode;
+      const pre = document.createElement('pre');
+      pre.textContent = raw || '(no text found)';
+      box.append(h, pre);
+      const cleaned = normalize(raw).trim();
+      if (raw && cleaned !== raw.toUpperCase()) {
+        const h2 = document.createElement('div');
+        h2.className = 'ocr-label sub'; h2.textContent = 'After clean-up (what the date finder searched)';
+        const pre2 = document.createElement('pre');
+        pre2.textContent = cleaned;
+        box.append(h2, pre2);
+      }
+    }
+  }
+
   async function openScanner() {
     if (stream) return;
     setNote('');
     $('dateChoices').innerHTML = '';
+    setDebug([]);
     $('dateScanner').hidden = false;
     $('scanDateBtn').hidden = true;
     setHint('Fill the box with the printed date, hold still, then tap Read date.');
@@ -192,6 +218,7 @@
     $('dateScanner').hidden = true;
     $('scanDateBtn').hidden = false;
     $('dateChoices').innerHTML = '';
+    setDebug([]);
     busy = false;
   }
 
@@ -291,11 +318,13 @@
     $('dateChoices').innerHTML = '';
     $('dateCapture').disabled = true;
     setHint(worker ? 'Reading the date…' : 'Reading the date… (the first time, the text reader downloads – a few MB)');
-    let all = [], lastText = '';
+    setDebug([]);
+    let all = [];
+    const passes = [];
     try {
       for (const mode of ['grey', 'bw', 'bw-inv']) {
         const text = await recognise(prepare(src, mode));
-        lastText = text;
+        passes.push({ mode, text });
         const c = parseDates(text);
         if (c.length) { all = c; break; }
       }
@@ -307,8 +336,9 @@
     }
     busy = false; $('dateCapture').disabled = false;
     if (!all.length) {
-      console.info('OCR text without a date:', lastText);
-      setHint('Couldn\'t find a date. Get closer so the date fills the box, add light, and try again – or type it.', true);
+      console.info('OCR text without a date:', passes);
+      setHint('Couldn\'t find a date in the text below. Get closer so the date fills the box, add light, and try again – or type it.', true);
+      setDebug(passes);
       return;
     }
     const top = all.slice(0, 3);
