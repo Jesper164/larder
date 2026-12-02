@@ -1,5 +1,5 @@
 // App version = build time (Europe/Stockholm). Update on every release.
-const APP_VERSION = '2026-12-02 10:21';
+const APP_VERSION = '2026-12-02 13:22';
 document.getElementById('appVersion').textContent = 'Version ' + APP_VERSION;
 
 let db = null, itemsCol = null, productsCol = null, eatenCol = null;
@@ -161,6 +161,7 @@ window.restock = function(id) {
 };
 
 window.editItem = function(id) {
+  if (window.LarderDateScan) LarderDateScan.reset();
   const it = allItems.find(x => x.id === id);
   if (!it) return;
   editingId = id;
@@ -482,6 +483,7 @@ async function onScan(text) {
 }
 
 function openForm(barcode, name) {
+  if (window.LarderDateScan) LarderDateScan.reset();
   editingId = null;
   pendingBarcode = barcode;
   document.getElementById('formBarcode').innerHTML = barcode
@@ -499,6 +501,7 @@ function openForm(barcode, name) {
 }
 
 function closeForm() {
+  if (window.LarderDateScan) LarderDateScan.reset();
   document.getElementById('itemForm').style.display = 'none';
   pendingBarcode = null;
   editingId = null;

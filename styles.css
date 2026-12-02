@@ -78,3 +78,22 @@
   .credit { color: var(--sub); font-size: 12px; text-align: center; margin-top: 28px; }
   .credit a { color: var(--sub); }
   .credit.version { margin-top: 6px; font-variant-numeric: tabular-nums; opacity: 0.8; }
+  [hidden] { display: none !important; }
+  /* Best-before date scanning */
+  .date-row { display: flex; gap: 8px; }
+  form.card .date-row input { flex: 1; min-width: 0; }
+  .date-row .btn-secondary { flex: none; padding: 10px 12px; font-size: 14px; border-radius: 8px; }
+  .date-note { font-size: 12px; color: var(--sub); margin: 6px 0 0; }
+  .date-note:empty { display: none; }
+  .date-scanner { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+  .date-view { position: relative; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: #000; margin-bottom: 10px; }
+  .date-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .date-guide { position: absolute; left: 8%; right: 8%; top: 32%; bottom: 32%; border: 2px solid #fff; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,0.38); pointer-events: none; }
+  .date-scanner .scan-hint { margin: 0 0 10px; }
+  .scan-hint.error { color: var(--over); }
+  .date-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .date-actions button { flex: 1; padding: 11px; font-size: 14px; }
+  #dateTorch[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .date-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .date-choices:empty { display: none; }
+  .date-chip { background: var(--card); border: 1px solid var(--line); color: var(--ink); padding: 9px 12px; font-size: 14px; font-weight: 500; }

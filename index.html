@@ -54,7 +54,28 @@
     <label>What is it?</label>
     <input type="text" id="fName" placeholder="e.g. Oat milk" required>
     <label>Best before</label>
-    <input type="date" id="fDate" required>
+    <div class="date-row">
+      <input type="date" id="fDate" required>
+      <button type="button" class="btn-secondary" id="scanDateBtn">Scan date</button>
+    </div>
+    <p class="date-note" id="dateNote"></p>
+    <div class="date-scanner" id="dateScanner" hidden>
+      <div class="date-view" id="dateView" hidden>
+        <video id="dateVideo" playsinline muted autoplay></video>
+        <div class="date-guide" id="dateGuide"></div>
+      </div>
+      <p class="scan-hint" id="dateHint"></p>
+      <div class="date-choices" id="dateChoices"></div>
+      <div class="date-actions">
+        <button type="button" class="btn-primary" id="dateCapture" hidden>Read date</button>
+        <button type="button" class="btn-secondary" id="dateTorch" hidden aria-pressed="false">Light</button>
+      </div>
+      <div class="date-actions">
+        <button type="button" class="btn-secondary" id="datePhotoBtn">Use a photo</button>
+        <button type="button" class="btn-secondary" id="dateCancel">Close</button>
+      </div>
+      <input type="file" id="datePhoto" accept="image/*" capture="environment" hidden>
+    </div>
     <label>Quantity</label>
     <input type="number" id="fQty" min="1" value="1">
     <label>Where is it?</label>
@@ -85,6 +106,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="datescan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
