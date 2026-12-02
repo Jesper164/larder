@@ -57,3 +57,4 @@
   .eaten-row button { background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: 13px; padding: 6px 10px; text-decoration: none; }
   .credit { color: var(--sub); font-size: 12px; text-align: center; margin-top: 28px; }
   .credit a { color: var(--sub); }
+  .credit.version { margin-top: 6px; font-variant-numeric: tabular-nums; opacity: 0.8; }
