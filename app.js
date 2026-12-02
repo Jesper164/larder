@@ -1,5 +1,5 @@
 // App version = build time (Europe/Stockholm). Update on every release.
-const APP_VERSION = '2026-12-02 09:44';
+const APP_VERSION = '2026-12-02 10:02';
 document.getElementById('appVersion').textContent = 'Version ' + APP_VERSION;
 
 let db = null, itemsCol = null, productsCol = null, eatenCol = null;
@@ -258,6 +258,7 @@ document.getElementById('scanBtn').onclick = async () => {
       () => {}
     );
     reader.classList.add('scanning');
+    await setupCameraControls();
   } catch (e) {
     const name = e && (e.name || '');
     const text = String(e && (e.message || e) || '');
@@ -271,6 +272,114 @@ document.getElementById('scanBtn').onclick = async () => {
     console.error('Scanner start failed', e);
     showScanError(msg);
   }
+};
+
+// ---- Camera controls: focus, zoom, manual focus, light ----
+// Uses the live video track directly. Each control is only shown if the phone's
+// browser reports support for it (mostly Android Chrome; iPhone Safari focuses on its own).
+let camTrack = null, camCaps = {}, refocusTimer = null;
+const $ = id => document.getElementById(id);
+const HINT_DEFAULT = 'Hold the striped barcode level inside the box, about 10–20 cm away.';
+
+function getCamTrack() {
+  const v = document.querySelector('#reader video');
+  const s = v && v.srcObject;
+  return (s && s.getVideoTracks && s.getVideoTracks()[0]) || null;
+}
+
+async function applyCam(c) {
+  if (!camTrack) return false;
+  try { await camTrack.applyConstraints({ advanced: [c] }); return true; }
+  catch (e) { console.warn('Camera setting not applied', c, e); return false; }
+}
+
+function hideCameraControls() {
+  clearTimeout(refocusTimer);
+  camTrack = null; camCaps = {};
+  $('camControls').hidden = true;
+  ['focusBtn', 'torchBtn', 'zoomRow', 'focusRow'].forEach(id => { $(id).hidden = true; });
+  $('torchBtn').setAttribute('aria-pressed', 'false');
+  $('scanHint').textContent = HINT_DEFAULT;
+}
+
+async function setupCameraControls() {
+  hideCameraControls();
+  camTrack = getCamTrack();
+  if (camTrack && camTrack.getCapabilities) { try { camCaps = camTrack.getCapabilities() || {}; } catch (e) {} }
+  const settings = (camTrack && camTrack.getSettings) ? camTrack.getSettings() : {};
+  const modes = camCaps.focusMode || [];
+  let any = false;
+
+  // Keep autofocus running while the camera moves.
+  if (modes.includes('continuous')) await applyCam({ focusMode: 'continuous' });
+  if (modes.includes('single-shot') || modes.includes('continuous')) { $('focusBtn').hidden = false; any = true; }
+
+  // Zoom: start at 2x so the phone can be held further away, where it can focus.
+  const z = camCaps.zoom;
+  if (z && z.max > z.min) {
+    const s = $('zoomSlider');
+    s.min = z.min; s.max = z.max; s.step = z.step || 0.1;
+    const start = Math.min(Math.max(2, z.min), z.max);
+    s.value = start;
+    if (await applyCam({ zoom: start })) $('zoomVal').textContent = (+start).toFixed(1) + '×';
+    else { s.value = settings.zoom || z.min; $('zoomVal').textContent = (+s.value).toFixed(1) + '×'; }
+    $('zoomRow').hidden = false; any = true;
+  }
+
+  // Manual focus distance, if the camera allows it.
+  const fd = camCaps.focusDistance;
+  if (fd && modes.includes('manual') && fd.max > fd.min) {
+    const s = $('focusSlider');
+    s.min = fd.min; s.max = fd.max; s.step = fd.step || (fd.max - fd.min) / 100;
+    s.value = settings.focusDistance != null ? settings.focusDistance : fd.min;
+    $('focusVal').textContent = 'auto';
+    $('focusRow').hidden = false; any = true;
+  }
+
+  if (camCaps.torch) { $('torchBtn').hidden = false; any = true; }
+
+  $('camControls').hidden = !any;
+  $('scanHint').textContent = any
+    ? 'Blurry? Tap the picture or Refocus, or zoom in and hold the phone a bit further away.'
+    : 'If the barcode looks blurry, move the phone further away (20–30 cm). A small sharp barcode reads better than a big blurry one.';
+}
+
+// Refocus once (optionally at a tapped point), then go back to continuous autofocus.
+async function refocus(x = 0.5, y = 0.5) {
+  const modes = camCaps.focusMode || [];
+  if (!camTrack || !modes.length) return;
+  clearTimeout(refocusTimer);
+  const btn = $('focusBtn'); btn.textContent = 'Focusing…';
+  const mode = modes.includes('single-shot') ? 'single-shot' : 'continuous';
+  (await applyCam({ focusMode: mode, pointsOfInterest: [{ x, y }] })) || (await applyCam({ focusMode: mode }));
+  $('focusVal').textContent = 'auto';
+  refocusTimer = setTimeout(() => {
+    btn.textContent = 'Refocus';
+    if (mode === 'single-shot' && modes.includes('continuous')) applyCam({ focusMode: 'continuous' });
+  }, 1200);
+}
+
+$('focusBtn').onclick = () => refocus();
+$('reader').addEventListener('click', (e) => {
+  if (!camTrack || !$('reader').classList.contains('scanning')) return;
+  const v = document.querySelector('#reader video'); if (!v) return;
+  const r = v.getBoundingClientRect();
+  const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  refocus(x, y);
+});
+$('zoomSlider').oninput = (e) => {
+  const v = +e.target.value; $('zoomVal').textContent = v.toFixed(1) + '×';
+  applyCam({ zoom: v });
+};
+$('focusSlider').oninput = (e) => {
+  clearTimeout(refocusTimer); $('focusBtn').textContent = 'Refocus'; // don't let a pending refocus undo this
+  $('focusVal').textContent = 'manual';
+  applyCam({ focusMode: 'manual', focusDistance: +e.target.value });
+};
+$('torchBtn').onclick = async () => {
+  const on = $('torchBtn').getAttribute('aria-pressed') !== 'true';
+  if (await applyCam({ torch: on })) $('torchBtn').setAttribute('aria-pressed', String(on));
 };
 
 function resetReaderStyle() {
@@ -317,6 +426,7 @@ document.getElementById('closeScan').onclick = stopScan;
 // Wait for the camera to actually stop before touching the reader's DOM,
 // otherwise html5-qrcode can throw and leave the camera running.
 async function safeStop() {
+  hideCameraControls();
   const s = scanner; scanner = null;
   if (!s) return;
   try { await s.stop(); } catch (e) {}

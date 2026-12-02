@@ -28,6 +28,18 @@
   <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none;">
   <div id="reader" style="display:none;"></div>
   <div id="scanExtras" style="display:none;">
+    <div class="cam-controls" id="camControls" hidden>
+      <div class="cam-buttons">
+        <button type="button" class="btn-secondary" id="focusBtn" hidden>Refocus</button>
+        <button type="button" class="btn-secondary" id="torchBtn" hidden aria-pressed="false">Light</button>
+      </div>
+      <label class="cam-slider" id="zoomRow" hidden>Zoom <span id="zoomVal"></span>
+        <input type="range" id="zoomSlider">
+      </label>
+      <label class="cam-slider" id="focusRow" hidden>Manual focus <span id="focusVal">auto</span>
+        <input type="range" id="focusSlider">
+      </label>
+    </div>
     <p class="scan-hint" id="scanHint">Hold the striped barcode level inside the box, about 10–20 cm away.</p>
     <form class="code-row" id="codeForm">
       <input type="text" id="codeInput" inputmode="numeric" pattern="[0-9 ]*" autocomplete="off" placeholder="Or type the barcode number">

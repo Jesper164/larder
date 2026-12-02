@@ -32,6 +32,16 @@
   #reader { width: 100%; min-height: 60px; border-radius: 12px; overflow: hidden; margin-bottom: 16px; border: 1px solid var(--line); }
   #reader.scanning { position: relative; }
   #reader.scanning::after { content: ''; position: absolute; left: 12%; right: 12%; top: 50%; height: 2px; background: var(--over); opacity: 0.85; pointer-events: none; }
+  .cam-controls { margin: -4px 0 12px; }
+  .cam-buttons { display: flex; gap: 8px; margin-bottom: 8px; }
+  .cam-buttons button { flex: 1; padding: 10px; font-size: 14px; }
+  .cam-buttons button[hidden] { display: none; }
+  #torchBtn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .cam-slider { display: block; font-size: 13px; color: var(--sub); margin-bottom: 6px; }
+  .cam-slider[hidden] { display: none; }
+  .cam-slider span { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .cam-slider input { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--fresh); }
+  #reader.scanning video { cursor: crosshair; }
   .scan-hint { color: var(--sub); font-size: 13px; text-align: center; margin: -6px 0 12px; }
   .code-row { display: flex; gap: 8px; margin-bottom: 6px; }
   .code-row input { flex: 1; min-width: 0; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 15px; }
