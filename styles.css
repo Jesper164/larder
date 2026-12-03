@@ -25,6 +25,19 @@
   .badge { display: inline-block; background: var(--over); color: #fff; font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 20px; vertical-align: middle; margin-left: 6px; }
   #searchInput { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 15px; margin-bottom: 14px; }
   header p { color: var(--sub); font-size: 14px; margin: 4px 0 0; }
+  .account { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .account[hidden] { display: none; }
+  .account-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .account-who { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account-who:empty { display: none; }
+  .sync-note { color: var(--sub); font-size: 12px; }
+  .google-btn { flex: none; display: inline-flex; align-items: center; gap: 8px; background: #fff; color: #1F1F1F; border: 1px solid #747775; border-radius: 20px; padding: 8px 14px; font-size: 14px; font-weight: 500; }
+  .google-btn[hidden], .account .link-btn[hidden] { display: none; }
+  .google-btn:disabled { opacity: 0.6; cursor: default; }
+  .google-btn .g-logo { width: 18px; height: 18px; }
+  .account .link-btn { flex: none; font-size: 13px; color: var(--sub); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .google-btn { background: #131314; color: #E3E3E3; border-color: #8E918F; } }
+  :root[data-theme="dark"] .google-btn { background: #131314; color: #E3E3E3; border-color: #8E918F; }
   .actions { display: flex; gap: 10px; margin-bottom: 24px; }
   button { font-family: 'Inter', sans-serif; cursor: pointer; border: none; border-radius: 10px; font-size: 15px; }
   .btn-primary { flex: 1; background: var(--fresh); color: #fff; padding: 14px; font-weight: 600; }
