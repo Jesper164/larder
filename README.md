@@ -17,6 +17,7 @@ Scan groceries, add a best-before date, and see what to eat first. Installable w
 - `app.js` – app logic, local storage layer (`makeLocalDb`), Open Food Facts lookup (`lookupProduct`)
 - `datescan.js` – best-before date scanning: camera, OCR, date parsing (`LarderDates.parseDates`)
 - `sw.js` – offline cache; `manifest.webmanifest` + `icons/` – installability
+- `android/` + `.github/workflows/android.yml` – Android app (Trusted Web Activity) for Google Play, see [android/README.md](android/README.md)
 
 ## Run locally
     python3 -m http.server 8000
@@ -27,6 +28,9 @@ Deploy the folder to any static HTTPS host:
 - Netlify Drop: drag this folder onto https://app.netlify.com/drop
 - GitHub Pages or Cloudflare Pages: push the folder and enable Pages
 Open the URL on the phone, allow camera, then "Add to Home Screen".
+
+## Android app
+The same web app is packaged for Android and Google Play as a Trusted Web Activity (it runs in Chrome, so scanning and Google sign-in work). Build, signing and Play steps: [android/README.md](android/README.md).
 
 ## Known limits
 - No sync between devices yet (data lives in each browser).
