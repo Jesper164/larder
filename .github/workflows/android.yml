@@ -1,0 +1,84 @@
+# Builds the Larder Android app (a Trusted Web Activity that opens https://jesper164.github.io/larder/).
+# Without signing secrets: a debug APK to sideload for testing.
+# With secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD (and optionally
+# ANDROID_KEY_ALIAS, default "larder"): a signed .aab for Google Play and a signed .apk.
+# See android/README.md.
+name: Android app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', 'manifest.webmanifest', 'icons/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', 'manifest.webmanifest', 'icons/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Generate Android project
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          npm install --no-save --no-package-lock @bubblewrap/core@1.28.1
+          node generate.mjs build
+
+      - name: Build debug APK (no signing key configured)
+        if: env.KEYSTORE_B64 == ''
+        working-directory: android/build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../larder-debug.apk
+          echo "Built an unsigned-for-Play debug APK. Add the signing secrets to build a Play release (android/README.md)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build signed release (.aab for Play, .apk to sideload)
+        if: env.KEYSTORE_B64 != ''
+        working-directory: android/build
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'larder' }}
+        run: |
+          KS="$RUNNER_TEMP/larder.keystore"
+          echo "$KEYSTORE_B64" | base64 -d > "$KS"
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease bundleRelease
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out ../larder-release.apk aligned.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../larder-release.aab
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore "$KS" -storepass:env KS_PASS -keypass:env KEY_PASS ../larder-release.aab "$KEY_ALIAS"
+          {
+            echo "### Signing key SHA-256 (put this in assetlinks.json)"
+            echo '```'
+            keytool -list -v -keystore "$KS" -storepass:env KS_PASS -alias "$KEY_ALIAS" | grep 'SHA256:' | sed 's/.*SHA256: //'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$KS"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: larder-android-${{ github.run_number }}
+          path: |
+            android/larder-*.apk
+            android/larder-*.aab
+          if-no-files-found: error
