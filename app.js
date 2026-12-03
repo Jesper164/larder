@@ -1,5 +1,5 @@
 // App version = build time (Europe/Stockholm). Update on every release.
-const APP_VERSION = '2026-12-02 16:37';
+const APP_VERSION = '2026-12-03 08:45';
 document.getElementById('appVersion').textContent = 'Version ' + APP_VERSION;
 
 let db = null, itemsCol = null, productsCol = null, eatenCol = null;
@@ -38,7 +38,8 @@ function makeLocalDb() {
           if (lim) docs = docs.slice(0, lim);
           cb({ docs });
         };
-        (listeners[n] = listeners[n] || []).push(run); run(); return () => {};
+        (listeners[n] = listeners[n] || []).push(run); run();
+        return () => { listeners[n] = (listeners[n] || []).filter(f => f !== run); };
       }
     });
     return Object.assign(mkQuery(null, 'asc', null), {
@@ -66,21 +67,153 @@ async function lookupProduct(barcode) {
   return '';
 }
 
-async function init() {
-  db = makeLocalDb();
-  if (!db) { document.getElementById('lists').innerHTML = '<p class="empty">Sync isn\'t available in this view.</p>'; return; }
+// Point the app at a data store (this device, or the signed-in household) and listen to it.
+let unsubs = [];
+function attachDb(newDb) {
+  unsubs.forEach(u => { try { u(); } catch (e) {} });
+  unsubs = [];
+  db = newDb;
   itemsCol = db.collection('items');
   productsCol = db.collection('products');
   eatenCol = db.collection('eaten');
-  itemsCol.orderBy('bestBefore', 'asc').onSnapshot(
-    snap => { allItems = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
-    err => { console.error(err); }
-  );
-  eatenCol.orderBy('eatenAt', 'desc').limit(8).onSnapshot(
+  unsubs.push(itemsCol.orderBy('bestBefore', 'asc').onSnapshot(
+    snap => { allItems = snap.docs.map(d => ({ id: d.id, ...d.data() })); setPending(snap.pending); render(); },
+    err => { console.error(err); setSyncNote('Couldn\'t load your synced Larder. Try signing out and in again.'); }
+  ));
+  unsubs.push(eatenCol.orderBy('eatenAt', 'desc').limit(8).onSnapshot(
     snap => { recentlyEaten = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
     err => { console.error(err); }
-  );
+  ));
 }
+
+function init() {
+  // Signed in last time: wait for the synced data instead of flashing the (empty) local list.
+  if (cloudConfigured() && lastUser()) {
+    document.getElementById('lists').innerHTML = '<p class="empty">Loading your Larder…</p>';
+  } else {
+    attachDb(makeLocalDb());
+  }
+  initCloud();
+}
+
+// ---- Sign-in and cloud sync (optional: only when firebase-config.js has a config) ----
+let cloud = null, cloudUser = null, syncPending = false;
+const LAST_USER_KEY = 'larder:lastUser';
+const LOCAL_COLS = ['items', 'eaten', 'products'];
+function cloudConfigured() { const c = window.LARDER_FIREBASE; return !!(c && c.apiKey && c.projectId); }
+function lastUser() { try { return localStorage.getItem(LAST_USER_KEY) || ''; } catch (e) { return ''; } }
+function setLastUser(uid) { try { uid ? localStorage.setItem(LAST_USER_KEY, uid) : localStorage.removeItem(LAST_USER_KEY); } catch (e) {} }
+
+function setSyncNote(text) { $('syncNote').textContent = text || ''; }
+function setPending(p) { syncPending = !!p; renderAccount(); }
+
+function renderAccount() {
+  if (!cloudConfigured()) return;
+  $('account').hidden = false;
+  const signedIn = !!cloudUser;
+  $('signInBtn').hidden = signedIn;
+  $('signOutBtn').hidden = !signedIn;
+  $('signInBtn').disabled = !cloud;
+  const who = $('accountWho');
+  if (signedIn) {
+    who.textContent = cloudUser.displayName || cloudUser.email || 'Signed in';
+    setSyncNote(!navigator.onLine ? 'Offline — changes will sync when you\'re back online'
+      : syncPending ? 'Syncing…' : 'Synced');
+  } else {
+    who.textContent = '';
+    setSyncNote(cloud ? 'Sign in to keep your Larder on all your devices.'
+      : navigator.onLine ? 'Loading sign-in…' : 'Sign-in needs a connection. Your Larder is saved on this device.');
+  }
+}
+window.addEventListener('online', () => { renderAccount(); if (!cloud) initCloud(); });
+window.addEventListener('offline', renderAccount);
+
+// Read what's stored on this device (before sign-in).
+function readLocal() {
+  const out = {};
+  for (const n of LOCAL_COLS) { try { out[n] = JSON.parse(localStorage.getItem('larder:' + n) || '{}'); } catch (e) { out[n] = {}; } }
+  return out;
+}
+
+// First sign-in on a device (or after using it signed out): move this device's items into the
+// account. A backup copy stays in localStorage under larder:backup.
+async function moveLocalToCloud(hid) {
+  const data = readLocal();
+  if (!Object.keys(data.items).length && !Object.keys(data.eaten).length && !Object.keys(data.products).length) return;
+  setSyncNote('Moving the items on this device to your account…');
+  const n = await cloud.importData(hid, data);
+  try {
+    localStorage.setItem('larder:backup', JSON.stringify({ at: new Date().toISOString(), ...data }));
+    LOCAL_COLS.forEach(c => localStorage.removeItem('larder:' + c));
+  } catch (e) {}
+  console.info('Moved', n, 'records to the cloud');
+}
+
+let cloudLoading = false;
+async function initCloud() {
+  if (!cloudConfigured() || cloud || cloudLoading) return;
+  cloudLoading = true;
+  renderAccount();
+  try {
+    const mod = await import('./cloud.js');
+    cloud = await mod.startCloud(window.LARDER_FIREBASE);
+  } catch (e) {
+    console.error('Cloud sync unavailable', e);
+    cloudLoading = false;
+    if (!db) attachDb(makeLocalDb()); // signed in before, but the sync code couldn't load (offline, first run)
+    if (lastUser()) setSyncNote('Couldn\'t reach your synced Larder. Check your connection.');
+    else renderAccount();
+    return;
+  }
+  cloudLoading = false;
+  renderAccount();
+  cloud.onUser(async user => {
+    cloudUser = user;
+    if (!user) {
+      setLastUser('');
+      attachDb(makeLocalDb());
+      renderAccount();
+      return;
+    }
+    setLastUser(user.uid);
+    renderAccount();
+    try {
+      let hid = '';
+      try { hid = localStorage.getItem('larder:household:' + user.uid) || ''; } catch (e) {}
+      if (!hid || navigator.onLine) {
+        hid = await cloud.ensureHousehold(user);
+        try { localStorage.setItem('larder:household:' + user.uid, hid); } catch (e) {}
+      }
+      await moveLocalToCloud(hid);
+      attachDb(cloud.makeDb(hid));
+      renderAccount();
+    } catch (e) {
+      console.error('Sync setup failed', e);
+      if (!db) attachDb(makeLocalDb());
+      setSyncNote(e && e.code === 'permission-denied'
+        ? 'Sync is blocked by the database rules. See README (Firestore rules).'
+        : 'Couldn\'t reach your synced Larder. Check your connection and reload.');
+    }
+  });
+}
+
+document.getElementById('signInBtn').onclick = async () => {
+  if (!cloud) return;
+  try { await cloud.signIn(); }
+  catch (e) {
+    console.error('Google sign-in failed', e);
+    setSyncNote(e && e.code === 'auth/unauthorized-domain'
+      ? 'This web address isn\'t allowed to sign in yet. Add it under Firebase > Authentication > Settings > Authorized domains.'
+      : e && e.code === 'auth/network-request-failed' ? 'No connection. Try again when you\'re online.'
+      : 'Sign-in didn\'t work. Please try again.');
+  }
+};
+document.getElementById('signOutBtn').onclick = async () => {
+  if (!cloud || !confirm('Sign out? Your Larder stays in your account; this device will show an empty list until you sign in again.')) return;
+  await cloud.signOut();
+  setLastUser('');
+  location.reload(); // start clean (the synced copy on this device was removed)
+};
 
 function daysUntil(dateStr) {
   const today = new Date(); today.setHours(0,0,0,0);
